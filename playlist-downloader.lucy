@@ -1,0 +1,63 @@
+import system
+
+func download(url, proxy, browser) {
+    var cmd = ["yt-dlp", "--ignore-config", "--yes-playlist",
+        "--continue", "--no-overwrites", "--retries", "10",
+        "--fragment-retries", "10", "--extractor-retries", "5",
+        "--retry-sleep", "5", "--windows-filenames",
+        "-f", "bv*[height<=720]+ba/b[height<=720]",
+        "--merge-output-format", "mkv", "--remux-video", "mkv",
+        "-o", "Downloads/%(playlist_title|Videos)s [%(playlist_id|single)s]/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s"]
+    if proxy != "" {
+        cmd.push("--proxy")
+        cmd.push(proxy)
+    }
+    if browser != "" {
+        cmd.push("--cookies-from-browser")
+        cmd.push(browser)
+    }
+    var key = "single"
+    let pieces = url.split("?")
+    if pieces.length() > 1 {
+        for part in pieces[1].split("&") {
+            let pair = part.split("=")
+            if pair.length() == 2 {
+                if pair[0] == "list" { key = pair[1].split("#")[0] }
+            }
+        }
+    }
+    if key == "" { return false }
+    for ch in key {
+        if !"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-".contains(ch) {
+            println "Invalid playlist ID"
+            return false
+        }
+    }
+    cmd.push("--download-archive")
+    cmd.push("archive-" + key + ".txt")
+    cmd.push("--")
+    cmd.push(url)
+    return system.exec(cmd, {"inherit": true}).get("success")
+}
+
+println "Lucy | YouTube playlist downloader | 720p"
+let links = input("Playlist URLs (comma separated): ")
+let proxy = input("Proxy URL (Enter to skip): ").trim()
+let browser = input("Cookie browser (firefox or Enter to skip): ").trim()
+var ok = 0
+var failed = 0
+for raw in links.split(",") {
+    let url = raw.trim()
+    if url != "" {
+        println "Processing $url"
+        if download(url, proxy, browser) {
+            ok = ok + 1
+        } else {
+            failed = failed + 1
+            println "Failed or incomplete: $url"
+        }
+    }
+}
+println "Successful requests: $ok | Failed: $failed"
+if failed > 0 { exit(1) }
+if ok == 0 { exit(2) }
