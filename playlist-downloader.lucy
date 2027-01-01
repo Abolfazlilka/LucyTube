@@ -91,12 +91,17 @@ for arg in args {
 if queue.length() == 0 { fail("No URLs. Try --help.") }
 if direct && extra.contains("--proxy") { fail("Choose either --direct or --proxy.") }
 
+func outputRoot() {
+    if quality == "720" { return "Downloads/" }
+    return "Downloads/$quality/"
+}
+
 func command(url) {
     var cmd = ["yt-dlp", "--ignore-config", "--no-cache-dir", "--yes-playlist",
         "--continue", "--no-overwrites", "--retries", "10", "--fragment-retries", "10",
         "--extractor-retries", "5", "--retry-sleep", "5", "--windows-filenames",
         "--no-progress", "-o",
-        "Downloads/%(playlist_title|Videos)s [%(playlist_id|single)s]/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s"]
+        outputRoot() + "%(playlist_title|Videos)s [%(playlist_id|single)s]/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s"]
     if quality == "audio" {
         cmd.push("-x")
         cmd.push("--audio-format")
@@ -127,6 +132,7 @@ func command(url) {
 }
 
 println "LucyTube | ${queue.length()} request(s) | $quality"
+println "Output: ${outputRoot()}"
 if !preview {
     if !system.command_exists("yt-dlp") { fail("Install yt-dlp and add it to PATH.") }
     if !simulate && !system.command_exists("ffmpeg") { fail("Install FFmpeg and add it to PATH.") }

@@ -25,7 +25,7 @@ Replace example IDs. Quote URLs containing `&`. Pass multiple links as separate 
 
 yt-dlp's disk cache is disabled. No browser cookies are requested by default. Direct mode requires network access to YouTube and cannot guarantee anonymous access to restricted videos.
 
-Run from a consistent working directory. Media goes under `Downloads/`. Incomplete downloads can resume. `archive-<playlist>-<quality>.txt` tracks completed IDs. To reuse an original 720p archive, copy `archive-ID.txt` to `archive-ID-720.txt`. Existing files are protected: use a separate working directory to keep multiple MKV qualities of the same video.
+Run from a consistent working directory. The default 720p preset keeps the original `Downloads/` layout. Other presets use `Downloads/<quality>/` so multiple versions can coexist. Incomplete downloads can resume. `archive-<playlist>-<quality>.txt` tracks completed IDs. To reuse an original 720p archive, copy `archive-ID.txt` to `archive-ID-720.txt`.
 
 Output is collected per URL. Exit codes: `0` success, `1` failed request, `2` invalid input or missing dependency.
 

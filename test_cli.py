@@ -27,6 +27,12 @@ class QueueTests(unittest.TestCase):
         self.assertIn("audio", out)
         self.assertIn("archive: false", out)
 
+    def test_output_paths(self):
+        self.assertIn("Output: Downloads/\n", self.preview(URL))
+        for mode in ("1080", "best", "audio"):
+            self.assertIn(f"Output: Downloads/{mode}/",
+                          self.preview("--quality=" + mode, URL))
+
     def test_invalid(self):
         for arg in ("https://youtube.com.example.org/watch?v=id",
                     "https://youtube.com/playlist?list=../bad",
