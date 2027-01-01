@@ -1,63 +1,150 @@
 import system
 
-func download(url, proxy, browser) {
-    var cmd = ["yt-dlp", "--ignore-config", "--yes-playlist",
-        "--continue", "--no-overwrites", "--retries", "10",
-        "--fragment-retries", "10", "--extractor-retries", "5",
-        "--retry-sleep", "5", "--windows-filenames",
-        "-f", "bv*[height<=720]+ba/b[height<=720]",
-        "--merge-output-format", "mkv", "--remux-video", "mkv",
-        "-o", "Downloads/%(playlist_title|Videos)s [%(playlist_id|single)s]/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s"]
-    if proxy != "" {
-        cmd.push("--proxy")
-        cmd.push(proxy)
+func fail(message) {
+    println message
+    exit(2)
+}
+
+func archiveKey(url) {
+    let parts = url.split("/")
+    if parts.length() < 4 || parts[0] != "https:" || parts[1] != "" {
+        fail("Expected an HTTPS YouTube link.")
     }
-    if browser != "" {
-        cmd.push("--cookies-from-browser")
-        cmd.push(browser)
+    let hosts = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"]
+    if !hosts.contains(parts[2].lower()) || parts[3] == "" {
+        fail("Invalid YouTube host or path.")
     }
+    let query = url.split("#")[0].split("?")
     var key = "single"
-    let pieces = url.split("?")
-    if pieces.length() > 1 {
-        for part in pieces[1].split("&") {
-            let pair = part.split("=")
-            if pair.length() == 2 {
-                if pair[0] == "list" { key = pair[1].split("#")[0] }
+    if query.length() > 1 {
+        for item in query[1].split("&") {
+            if item.starts_with("list=") {
+                let pair = item.split("=")
+                if pair.length() != 2 { fail("Invalid playlist ID.") }
+                key = pair[1]
             }
         }
     }
-    if key == "" { return false }
+    if key == "" || key.length() > 128 { fail("Invalid playlist ID.") }
     for ch in key {
         if !"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-".contains(ch) {
-            println "Invalid playlist ID"
-            return false
+            fail("Invalid playlist ID.")
         }
     }
-    cmd.push("--download-archive")
-    cmd.push("archive-" + key + ".txt")
-    cmd.push("--")
-    cmd.push(url)
-    return system.exec(cmd, {"inherit": true}).get("success")
+    return key
 }
 
-println "Lucy | YouTube playlist downloader | 720p"
-let links = input("Playlist URLs (comma separated): ")
-let proxy = input("Proxy URL (Enter to skip): ").trim()
-let browser = input("Cookie browser (firefox or Enter to skip): ").trim()
-var ok = 0
-var failed = 0
-for raw in links.split(",") {
-    let url = raw.trim()
-    if url != "" {
-        println "Processing $url"
-        if download(url, proxy, browser) {
-            ok = ok + 1
-        } else {
-            failed = failed + 1
-            println "Failed or incomplete: $url"
+var quality = "720"
+var preview = false
+var simulate = false
+var archive = true
+var extra = []
+var direct = false
+var queue = []
+var args = ARGV
+if args.length() == 0 {
+    args = [input("LucyTube | YouTube links (comma separated): ")]
+}
+let modes = ["360", "480", "720", "1080", "2160", "best", "audio"]
+for arg in args {
+    if arg == "--help" {
+        println "lucy playlist-downloader.lucy [options] URL [URL ...]"
+        println "--quality=360|480|720|1080|2160|best|audio  (default 720)"
+        println "--preview (offline)  --simulate (online)  --no-archive"
+        println "--direct or --proxy=URL  --browser=firefox|chrome|edge"
+        exit(0)
+    } else if arg.starts_with("--quality=") {
+        let fields = arg.split("=")
+        if fields.length() != 2 || !modes.contains(fields[1]) { fail("Invalid quality.") }
+        quality = fields[1]
+    } else if arg == "--preview" {
+        preview = true
+    } else if arg == "--simulate" {
+        simulate = true
+    } else if arg == "--no-archive" {
+        archive = false
+    } else if arg == "--direct" {
+        direct = true
+    } else if arg.starts_with("--proxy=") {
+        let proxy = arg.split("--proxy=")[1]
+        if !(proxy.starts_with("http://") || proxy.starts_with("https://") || proxy.starts_with("socks5://")) {
+            fail("Invalid proxy scheme.")
+        }
+        extra.push("--proxy")
+        extra.push(proxy)
+    } else if arg.starts_with("--browser=") {
+        let browsers = ["firefox", "chrome", "edge"]
+        let fields = arg.split("=")
+        if fields.length() != 2 || !browsers.contains(fields[1]) { fail("Unsupported browser.") }
+        extra.push("--cookies-from-browser")
+        extra.push(fields[1])
+    } else {
+        for raw in arg.split(",") {
+            let url = raw.trim()
+            if url != "" && !queue.contains(url) {
+                archiveKey(url)
+                queue.push(url)
+            }
         }
     }
 }
-println "Successful requests: $ok | Failed: $failed"
+if queue.length() == 0 { fail("No URLs. Try --help.") }
+if direct && extra.contains("--proxy") { fail("Choose either --direct or --proxy.") }
+
+func command(url) {
+    var cmd = ["yt-dlp", "--ignore-config", "--no-cache-dir", "--yes-playlist",
+        "--continue", "--no-overwrites", "--retries", "10", "--fragment-retries", "10",
+        "--extractor-retries", "5", "--retry-sleep", "5", "--windows-filenames",
+        "--no-progress", "-o",
+        "Downloads/%(playlist_title|Videos)s [%(playlist_id|single)s]/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s"]
+    if quality == "audio" {
+        cmd.push("-x")
+        cmd.push("--audio-format")
+        cmd.push("mp3")
+    } else {
+        if quality != "best" {
+            cmd.push("-f")
+            cmd.push("bv*[height<=$quality]+ba/b[height<=$quality]")
+        }
+        cmd.push("--merge-output-format")
+        cmd.push("mkv")
+        cmd.push("--remux-video")
+        cmd.push("mkv")
+    }
+    if archive {
+        cmd.push("--download-archive")
+        cmd.push("archive-" + archiveKey(url) + "-" + quality + ".txt")
+    }
+    if simulate { cmd.push("--simulate") }
+    if direct {
+        cmd.push("--proxy")
+        cmd.push("")
+    }
+    for value in extra { cmd.push(value) }
+    cmd.push("--")
+    cmd.push(url)
+    return cmd
+}
+
+println "LucyTube | ${queue.length()} request(s) | $quality"
+if !preview {
+    if !system.command_exists("yt-dlp") { fail("Install yt-dlp and add it to PATH.") }
+    if !simulate && !system.command_exists("ffmpeg") { fail("Install FFmpeg and add it to PATH.") }
+}
+var failed = 0
+var index = 0
+for url in queue {
+    index = index + 1
+    println "[$index/${queue.length()}] $url"
+    let cmd = command(url)
+    if preview {
+        println "Playlist: ${archiveKey(url)} | archive: $archive | simulate: $simulate"
+    } else {
+        let result = system.exec(cmd)
+        println result.get("stdout")
+        println result.get("stderr")
+        if !result.get("success") { failed = failed + 1 }
+    }
+}
+if !preview { println "Successful requests: ${index - failed} | Failed: $failed" }
 if failed > 0 { exit(1) }
-if ok == 0 { exit(2) }
